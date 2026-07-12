@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>馬祖話語詞學習網</title>
+    <style>
+        /* ================= 基礎排版 ================= */
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            background-color: #f4f7f6;
+            text-align: center;
+            padding: 30px;
+            color: #333;
+        }
+        h1 { color: #2c3e50; }
+
+        /* ================= 分類按鈕區塊 ================= */
+        .category-container {
+            margin: 20px 0 30px;
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .filter-btn {
+            background-color: white;
+            border: 2px solid #3498db;
+            color: #3498db;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 1em;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .filter-btn:hover { background-color: #ebf5fb; }
+        .filter-btn.active { background-color: #3498db; color: white; }
+
+        /* ================= 詞彙卡片區塊 ================= */
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr); /* 強制一行三個 */
+            gap: 25px;
+            max-width: 1000px; /* 限制網格整體最大寬度 */
+            margin: 0 auto;    /* 讓整個區塊置中 */
+            transition: opacity 0.3s ease; 
+        }
+
+        .card {
+            background: white;
+            border-radius: 15px;
+            padding: 20px; 
+            box-shadow: 0 4px 10px rgba(0,0,0,0.08);
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s, opacity 0.3s, filter 0.3s;
+            border: 3px solid transparent;
+            display: none; 
+            box-sizing: border-box;
+        }
+
+        /* 鎖定時的視覺效果 */
+        .grid-container.is-locked .card {
+            opacity: 0.3;
+            filter: grayscale(30%);
+            pointer-events: none; 
+        }
+        .grid-container.is-locked .card.playing {
+            opacity: 1;
+            filter: none;
+            border-color: #3498db;
+            transform: translateY(-5px);
+            box-shadow: 0 6px 15px rgba(0,0,0,0.15);
+            z-index: 10;
+            pointer-events: auto; 
+        }
+
+        .card img {
+            width: 100%;
+            height: 240px; 
+            object-fit: contain; 
+            background-color: #fafafa; 
+            border-radius: 10px;
+        }
+        .card h3 { 
+            margin: 18px 0 8px; 
+            font-size: 1.8em; 
+        }
+        .card p { 
+            margin: 0; 
+            color: #7f8c8d; 
+            font-size: 1.2em; 
+        }
+
+        /* 手機或輕量螢幕的響應式防破版設定 */
+        @media (max-width: 768px) {
+            .grid-container {
+                grid-template-columns: 1fr; 
+                padding: 0 15px;
+            }
+            .card img {
+                height: 200px; 
+            }
+        }
+
+        /* ================= 彈出視窗 (例句學習區) ================= */
+        .modal-overlay {
+            display: none; 
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.6);
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-content {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            width: 90%;
+            max-width: 400px;
+            text-align: center;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            position: relative;
+        }
+        .close-btn {
+            position: absolute;
+            top: 15px; right: 20px;
+            font-size: 1.5em;
+            cursor: pointer;
+            color: #999;
+        }
+        .close-btn:hover { color: #333; }
+        
+        .modal-img {
+            width: 150px; height: 150px;
+            object-fit: contain;
+            background-color: #fafafa;
+            border-radius: 10px;
+            margin-bottom: 15px;
+        }
+        .sentence-box {
+            background: #ebf5fb;
+            padding: 15px;
+            border-radius: 10px;
+            margin: 20px 0;
+            text-align: left;
+        }
+        .sentence-box h4 { margin: 0 0 10px 0; color: #2c3e50; }
+        .sentence-box p { margin: 5px 0; font-size: 1.1em; }
+        
+        .play-sentence-btn {
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 25px;
+            font-size: 1em;
+            cursor: pointer;
+        }
+        .play-sentence-btn:hover { background-color: #45a049; }
+
+    </style>
+</head>
+<body>
+
+    <h1>馬祖話語詞學習</h1>
+    <p>請選擇分類。滑鼠移至圖片可聆聽發音，<b>點擊卡片可學習例句</b>。</p>
+
+    <div class="category-container">
+        <button class="filter-btn" onclick="filterCards('people')">人</button>
+        <button class="filter-btn" onclick="filterCards('biology')">生物</button>
+        <button class="filter-btn" onclick="filterCards('body')">身體部位</button>
+        <button class="filter-btn" onclick="filterCards('fruit')">水果</button>
+        <button class="filter-btn" onclick="filterCards('supplies')">生活用品</button>
+    </div>
+
+    <div class="grid-container" id="card-container">
+        
+        <div class="card" data-category="people" 
+             onmouseenter="playAudioAndHighlight('audio-grandpa', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="爺爺去吃飯。"
+             data-sentence-mz="依公去食飯。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/grandpa_s.mp3">
+            <img src="images/grandpa.jpg" alt="爺爺">
+            <h3>依公</h3>
+            <p>(i kung)</p>
+            <audio id="audio-grandpa" src="audio/grandpa.mp3" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="people" 
+             onmouseenter="playAudioAndHighlight('audio-grandma', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="奶奶在看電視。"
+             data-sentence-mz="依嬤著看電視 。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/grandma_s.m4a">
+            <img src="images/grandma.jpg" alt="奶奶">
+            <h3>依嬤</h3>
+            <p>(i ma+)</p>
+            <audio id="audio-grandma" src="audio/grandma.m4a" preload="auto"></audio>
+        </div>
+
+         <div class="card" data-category="people" 
+             onmouseenter="playAudioAndHighlight('audio-brother', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="他是我的弟弟。"
+             data-sentence-mz="伊是我的依弟。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/brother_s.mp3">
+            <img src="images/brother.jpg" alt="弟弟">
+            <h3>依弟</h3>
+            <p>(i tiê)</p>
+            <audio id="audio-brother" src="audio/brother.m4a" preload="auto"></audio>
+        </div>
+
+         <div class="card" data-category="people" 
+             onmouseenter="playAudioAndHighlight('audio-sister', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="我的妹妹很可愛。"
+             data-sentence-mz="我的依妹野可愛。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/sister_s.mp3">
+            <img src="images/sister.jpg" alt="妹妹">
+            <h3>依妹</h3>
+            <p>(i muǐ)</p>
+            <audio id="audio-sister" src="audio/sister.m4a" preload="auto"></audio>
+        </div>
+
+         <div class="card" data-category="people" 
+             onmouseenter="playAudioAndHighlight('audio-kid', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="小孩子愛吃糖。"
+             data-sentence-mz="倪囝羔愛食糖。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/kid_s.aac">
+            <img src="images/kid.jpg" alt="小孩子">
+            <h3>倪囝羔</h3>
+            <p>(niè kiāng ko)</p>
+            <audio id="audio-kid" src="audio/kid.mp3" preload="auto"></audio>
+        </div>
+
+         <div class="card" data-category="people" 
+             onmouseenter="playAudioAndHighlight('audio-adult', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="他們不是大人。"
+             data-sentence-mz="伊各儂伓是大儂。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/adult_s.m4a">
+            <img src="images/adult.jpg" alt="大人">
+            <h3>大儂</h3>
+            <p>(tuâi noèyng)</p>
+            <audio id="audio-adult" src="audio/adult.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="biology" 
+             onmouseenter="playAudioAndHighlight('audio-dog', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="這隻小狗很兇。"
+             data-sentence-mz="這隻小狗很兇。"
+             data-sentence-py="-"
+             data-sentence-audio="audio/dog_s.mp3">
+            <img src="images/dog.jpg" alt="小狗">
+            <h3>犬囝</h3>
+            <p> (kheingˊ ngiang)</p>
+            <audio id="audio-dog" src="audio/dog.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="biology" 
+             onmouseenter="playAudioAndHighlight('audio-bird', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="天上有一隻小鳥。"
+             data-sentence-mz="天上有蜀頭鳥囝。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/bird_s.m4a">
+            <img src="images/bird.jpg" alt="小鳥">
+            <h3>鳥囝</h3>
+            <p>(tsiēu kiāng)</p>
+            <audio id="audio-bird" src="audio/bird.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="biology" 
+             onmouseenter="playAudioAndHighlight('audio-monkey', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="猴子是很聰明的動物。"
+             data-sentence-mz="猴囝是野聰明的動乇。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/monkey_s.m4a">
+            <img src="images/monkey.jpg" alt="猴子">
+            <h3>猴囝</h3>
+            <p>(kou+ iang+)</p>
+            <audio id="audio-monkey" src="audio/monkey.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="biology" 
+             onmouseenter="playAudioAndHighlight('audio-cat', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="小貓愛吃魚。"
+             data-sentence-mz="貓囝愛食魚。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/cat_s.m4a">
+            <img src="images/cat.jpg" alt="貓咪">
+            <h3>貓囝</h3>
+            <p>(ma+ iang+)</p>
+            <audio id="audio-cat" src="audio/cat.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="biology" 
+             onmouseenter="playAudioAndHighlight('audio-frog', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="青蛙很會跳。"
+             data-sentence-mz="黃蜱野會跳。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/frog_s.m4a">
+            <img src="images/frog.jpg" alt="青蛙">
+            <h3>黃蜱</h3>
+            <p>(uòng phè)</p>
+            <audio id="audio-frog" src="audio/frog.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="biology" 
+             onmouseenter="playAudioAndHighlight('audio-butterfly', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="蝴蝶很漂亮。"
+             data-sentence-mz="蝴蝶野俊。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/butterfly_s.m4a">
+            <img src="images/butterfly.jpg" alt="蝴蝶">
+            <h3>蝴蝶</h3>
+            <p>( hù-diĕk)</p>
+            <audio id="audio-butterfly" src="audio/butterfly.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="biology" 
+             onmouseenter="playAudioAndHighlight('audio-grasshopper', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="蚱蜢跳很高。"
+             data-sentence-mz="蚱蜢跳野懸。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/grasshopper_s.m4a">
+            <img src="images/grasshopper.jpg" alt="蚱蜢">
+            <h3>蚱蜢</h3>
+            <p>(chāu-māng)</p>
+            <audio id="audio-grasshopper" src="audio/grasshopper.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="biology" 
+             onmouseenter="playAudioAndHighlight('audio-fly', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="蒼蠅飛來飛去很討厭。"
+             data-sentence-mz="蒲蠅飛來飛去野討厭。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/fly_s.m4a">
+            <img src="images/fly.jpg" alt="蒼蠅">
+            <h3>蒲蠅</h3>
+            <p>(pu ˇ ling ˋ)</p>
+            <audio id="audio-fly" src="audio/fly.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="body" 
+             onmouseenter="playAudioAndHighlight('audio-head', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="那個人的頭很大。"
+             data-sentence-mz="許隻儂的頭野大。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/head_s.m4a">
+            <img src="images/head.jpg" alt="頭">
+            <h3>頭</h3>
+            <p>(thauˋ)</p>
+            <audio id="audio-head" src="audio/head.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="body" 
+             onmouseenter="playAudioAndHighlight('audio-eye', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="他的眼睛紅紅的。"
+             data-sentence-mz="伊的目睭紅紅的。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/eye_s.m4a">
+            <img src="images/eye.jpg" alt="眼睛">
+            <h3>目睭</h3>
+            <p>(moeyh tsiu)</p>
+            <audio id="audio-eye" src="audio/eye.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="body" 
+             onmouseenter="playAudioAndHighlight('audio-nose', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="妹妹的鼻子大大的。"
+             data-sentence-mz="依妹的鼻子大大略。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/nose_s.m4a">
+            <img src="images/nose.jpg" alt="鼻子">
+            <h3>鼻</h3>
+            <p>(pheiˇ)</p>
+            <audio id="audio-nose" src="audio/nose.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="body" 
+             onmouseenter="playAudioAndHighlight('audio-ear', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="耳朵可以聽到不同的聲音。"
+             data-sentence-mz="耳囝有耐聽著伓同的聲音。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/ear_s.m4a">
+            <img src="images/ear.jpg" alt="耳朵">
+            <h3>耳</h3>
+            <p>(ngei^)</p>
+            <audio id="audio-ear" src="audio/ear.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="body" 
+             onmouseenter="playAudioAndHighlight('audio-face', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="嬰兒的臉很圓潤。"
+             data-sentence-mz="倪囝囝的臉野圓潤。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/face_s.m4a">
+            <img src="images/face.jpg" alt="臉">
+            <h3>面</h3>
+            <p>(meing ˇ)</p>
+            <audio id="audio-face" src="audio/face.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="body" 
+             onmouseenter="playAudioAndHighlight('audio-mouth', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="吃飯時嘴巴要張大。"
+             data-sentence-mz="食飯時喙巴著張大。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/mouth_s.m4a">
+            <img src="images/mouth.jpg" alt="嘴巴">
+            <h3>喙</h3>
+            <p>(tshuiˇ)</p>
+            <audio id="audio-mouth" src="audio/mouth.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="body" 
+             onmouseenter="playAudioAndHighlight('audio-hand', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="弟弟的手很髒。"
+             data-sentence-mz="依弟的手野髒。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/hand_s.m4a">
+            <img src="images/hand.jpg" alt="手">
+            <h3>手</h3>
+            <p>(tshiu+)</p>
+            <audio id="audio-hand" src="audio/hand.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="body" 
+             onmouseenter="playAudioAndHighlight('audio-foot', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="姐姐的腳很長。"
+             data-sentence-mz="依姐的骹野長。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/foot_s.mp3">
+            <img src="images/foot.jpg" alt="腳">
+            <h3>骹</h3>
+            <p>(kha)</p>
+            <audio id="audio-foot" src="audio/foot.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="fruit" 
+             onmouseenter="playAudioAndHighlight('audio-grapes', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="葡萄是紫色的。"
+             data-sentence-mz="葡萄是紫色的。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/grapes_s.aac">
+            <img src="images/grapes.jpg" alt="葡萄">
+            <h3>葡萄</h3>
+            <p>(pò tò)</p>
+            <audio id="audio-grapes" src="audio/grapes.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="fruit" 
+             onmouseenter="playAudioAndHighlight('audio-apple', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="我喜歡吃蘋果。"
+             data-sentence-mz="我喜歡食蘋果。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/apple_s.aac">
+            <img src="images/apple.jpg" alt="蘋果">
+            <h3>蘋果</h3>
+            <p>(ping+ kuo)</p>
+            <audio id="audio-apple" src="audio/apple.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="fruit" 
+             onmouseenter="playAudioAndHighlight('audio-pineapple', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="鳳梨是酸的。"
+             data-sentence-mz="黃梨是酸的。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/pineapple_s.m4a">
+            <img src="images/pineapple.jpg" alt="鳳梨">
+            <h3>黃梨</h3>
+            <p>(uongˇ laiˋ)</p>
+            <audio id="audio-pineapple" src="audio/pineapple.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="fruit" 
+             onmouseenter="playAudioAndHighlight('audio-watermelon', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="西瓜水分很多。"
+             data-sentence-mz="西瓜水分野𡖯。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/watermelon_s.aac">
+            <img src="images/watermelon.jpg" alt="西瓜">
+            <h3>西瓜</h3>
+            <p>(se ua)</p>
+            <audio id="audio-watermelon" src="audio/watermelon.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="fruit" 
+             onmouseenter="playAudioAndHighlight('audio-banana', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="香蕉很好吃。"
+             data-sentence-mz="芭蕉果野好列。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/banana_s.m4a">
+            <img src="images/banana.jpg" alt="香蕉">
+            <h3>芭蕉果</h3>
+            <p>(paˇ iuˋ kuo)</p>
+            <audio id="audio-banana" src="audio/banana.m4a" preload="auto"></audio>
+
+        </div>
+
+        <div class="card" data-category="fruit" 
+             onmouseenter="playAudioAndHighlight('audio-mango', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="奶奶買了很多芒果。"
+             data-sentence-mz="奶奶買了野𡖯芒果。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/mango_s.m4a">
+            <img src="images/mango.jpg" alt="芒果">
+            <h3>芒果</h3>
+            <p>(mongˋ kuo)</p>
+            <audio id="audio-mango" src="audio/mango.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="fruit" 
+             onmouseenter="playAudioAndHighlight('audio-guava', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="我最愛吃的水果是芭樂。"
+             data-sentence-mz="我最愛食的水果是番石榴。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/guava_s.m4a">
+            <img src="images/guava.jpg" alt="芭樂">
+            <h3>番石榴</h3>
+            <p>(huangˇ luoh liuˋ)</p>
+            <audio id="audio-guava" src="audio/guava.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="supplies" 
+             onmouseenter="playAudioAndHighlight('audio-fork', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="妹妹喜歡用叉子吃麵。"
+             data-sentence-mz="依妹喜歡使叉叉食麵。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/fork_s.m4a">
+            <img src="images/fork.jpg" alt="叉子">
+            <h3>叉叉</h3>
+            <p>(tshiah ˇ tshiah ˊ)</p>
+            <audio id="audio-fork" src="audio/fork.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="supplies" 
+             onmouseenter="playAudioAndHighlight('audio-bowl', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="他用碗盛湯。"
+             data-sentence-mz="伊使碗盛湯。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/bowl_s.m4a">
+            <img src="images/bowl.jpg" alt="碗">
+            <h3>碗</h3>
+            <p>(uang +)</p>
+            <audio id="audio-bowl" src="audio/bowl.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="supplies" 
+             onmouseenter="playAudioAndHighlight('audio-spoon', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="弟弟用湯匙喝湯。"
+             data-sentence-mz="弟弟用瓢羹喝湯。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/spoon_s.m4a">
+            <img src="images/spoon.jpg" alt="湯匙">
+            <h3>瓢羹</h3>
+            <p>(phiu being)</p>
+            <audio id="audio-spoon" src="audio/spoon.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="supplies" 
+             onmouseenter="playAudioAndHighlight('audio-chopsticks', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="姐姐拿筷子吃飯。"
+             data-sentence-mz="依姐掏箸食飯。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/chopsticks_s.m4a">
+            <img src="images/chopsticks.jpg" alt="筷子">
+            <h3>箸</h3>
+            <p>(toey ^)</p>
+            <audio id="audio-chopsticks" src="audio/chopsticks.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="supplies" 
+             onmouseenter="playAudioAndHighlight('audio-plate', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="用盤子盛菜。"
+             data-sentence-mz="使盤盤盛菜。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/plate_s.m4a">
+            <img src="images/plate.jpg" alt="盤子">
+            <h3>盤盤</h3>
+            <p>(puang ˇ puang ˋ)</p>
+            <audio id="audio-plate" src="audio/plate.m4a" preload="auto"></audio>
+        </div>
+
+        <div class="card" data-category="supplies" 
+             onmouseenter="playAudioAndHighlight('audio-cup', this)"
+             onclick="openModal(this)"
+             data-sentence-ch="百貨公司有很多漂亮的杯子。"
+             data-sentence-mz="百貨公司有野𡖯俊俊的杯子。"
+             data-sentence-py="(-)"
+             data-sentence-audio="audio/cup_s.m4a">
+            <img src="images/cup.jpg" alt="杯子">
+            <h3>杯杯</h3>
+            <p>(pui pui)</p>
+            <audio id="audio-cup" src="audio/cup.m4a" preload="auto"></audio>
+        </div>
+
+    </div>
+
+    <div class="modal-overlay" id="sentence-modal">
+        <div class="modal-content">
+            <span class="close-btn" onclick="closeModal()">✖</span>
+            <img id="modal-img" class="modal-img" src="" alt="單字圖片">
+            <h2 id="modal-word" style="margin: 0 0 5px 0;"></h2>
+            <p id="modal-word-mz" style="color: #7f8c8d; margin-top: 0;"></p>
+            
+            <div class="sentence-box">
+                <h4>學習例句：</h4>
+                <p><b>中文：</b><span id="modal-sen-ch"></span></p>
+                <p><b>馬祖話：</b><span id="modal-sen-mz"></span></p>
+                <p style="color: #7f8c8d; font-size: 0.9em;"><span id="modal-sen-py"></span></p>
+            </div>
+
+            <button class="play-sentence-btn" id="play-sen-btn">▶ 播放句子發音</button>
+        </div>
+    </div>
+
+    <script>
+        let isLocked = false;
+        let sentenceAudio = new Audio(); // 專門用來播放句子的音檔播放器
+
+        function playAudioAndHighlight(audioId, cardElement) {
+            if (isLocked) return;
+
+            const currentAudio = document.getElementById(audioId);
+            if (!currentAudio) return;
+
+            isLocked = true;
+
+            const container = document.getElementById('card-container');
+            container.classList.add('is-locked');
+            cardElement.classList.add('playing');
+
+            currentAudio.currentTime = 0;
+            currentAudio.play().catch(error => {
+                unlockUI(container, cardElement);
+            });
+
+            currentAudio.onended = function() {
+                unlockUI(container, cardElement);
+            };
+        }
+
+        function unlockUI(container, cardElement) {
+            isLocked = false;
+            container.classList.remove('is-locked');
+            cardElement.classList.remove('playing');
+        }
+
+        function filterCards(category) {
+            if (isLocked) return;
+
+            const buttons = document.querySelectorAll('.filter-btn');
+            buttons.forEach(btn => {
+                if (btn.getAttribute('onclick').includes(`'${category}'`)) {
+                    btn.classList.add('active');
+                } else {
+                    btn.classList.remove('active');
+                }
+            });
+
+            const cards = document.querySelectorAll('.card');
+            cards.forEach(card => {
+                const cardCategory = card.getAttribute('data-category');
+                if (category === cardCategory) {
+                    card.style.display = 'block';
+                } else {
+                    card.style.display = 'none';
+                }
+            });
+        }
+
+        // ======= 開啟與關閉彈出視窗功能 =======
+        function openModal(cardElement) {
+            const imgSrc = cardElement.querySelector('img').src;
+            const wordCh = cardElement.querySelector('h3').innerText;
+            const wordMz = cardElement.querySelector('p').innerText;
+            
+            const senCh = cardElement.getAttribute('data-sentence-ch') || '（尚無例句）';
+            const senMz = cardElement.getAttribute('data-sentence-mz') || '';
+            const senPy = cardElement.getAttribute('data-sentence-py') || '';
+            const senAudioSrc = cardElement.getAttribute('data-sentence-audio');
+
+            document.getElementById('modal-img').src = imgSrc;
+            document.getElementById('modal-word').innerText = wordCh;
+            document.getElementById('modal-word-mz').innerText = wordMz;
+            document.getElementById('modal-sen-ch').innerText = senCh;
+            document.getElementById('modal-sen-mz').innerText = senMz;
+            document.getElementById('modal-sen-py').innerText = senPy;
+
+            const playBtn = document.getElementById('play-sen-btn');
+            if (senAudioSrc) {
+                playBtn.style.display = 'inline-block';
+                playBtn.onclick = function() {
+                    sentenceAudio.src = senAudioSrc;
+                    sentenceAudio.play();
+                };
+            } else {
+                playBtn.style.display = 'none';
+            }
+
+            document.getElementById('sentence-modal').style.display = 'flex';
+        }
+
+        function closeModal() {
+            document.getElementById('sentence-modal').style.display = 'none';
+            sentenceAudio.pause();
+        }
+
+        // ======= 預先載入優化區 =======
+        window.onload = function() {
+            filterCards('people');
+
+            // 精準優化：網格初始化完畢後，偷偷在背景把所有的「例句音檔」也預先加載好
+            const cards = document.querySelectorAll('.card');
+            cards.forEach(card => {
+                const senAudioSrc = card.getAttribute('data-sentence-audio');
+                if (senAudioSrc) {
+                    const audioPreload = new Audio();
+                    audioPreload.src = senAudioSrc;
+                    audioPreload.preload = "auto";
+                }
+            });
+        };
+    </script>
+</body>
+</html>
